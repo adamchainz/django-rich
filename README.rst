@@ -96,8 +96,12 @@ For IPython support, see `the Rich documentation <https://rich.readthedocs.io/en
 ``django_rich.management.RichCommand``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A subclass of Django’s |BaseCommand|__ class that sets its ``self.console`` to a Rich |Console|__.
-The ``Console`` uses the command’s ``stdout`` argument, which defaults to ``sys.stdout``.
+A subclass of Django’s |BaseCommand|__ class that provides two Rich |Console|__ objects:
+
+* ``self.console``, which uses the command’s ``stdout`` argument, defaulting to ``sys.stdout``.
+* ``self.err_console``, which uses the command’s ``stderr`` argument, defaulting to ``sys.stderr``.
+
+Each ``Console`` is created lazily, on first access.
 Colourization is enabled or disabled according to Django’s ``--no-color`` and ``--force-color`` flags.
 
 .. |BaseCommand| replace:: ``BaseCommand``
@@ -125,8 +129,20 @@ Use the features of ``self.console`` as you like:
                     sleep(1)
                     self.console.log(f"Widget {i} frobnicated.")
 
+Use ``self.err_console`` for warnings and errors, keeping them separate from the main output when it’s redirected:
+
+.. code-block:: python
+
+    from django_rich.management import RichCommand
+
+
+    class Command(RichCommand):
+        def handle(self, *args, **options):
+            self.err_console.print("[yellow]Warning:[/yellow] no widgets found.")
+
 You can customize the construction of the ``Console`` by overriding the ``make_rich_console()`` method.
 This takes some keyword arguments and passes them to the ``Console`` constructor.
+It is called for both ``self.console`` and ``self.err_console``, with ``stderr=True`` passed for the latter.
 For example, to disable the on-by-default ``markup`` and ``highlighting`` flags, add them in a call to ``super()``:
 
 .. code-block:: python

@@ -5,6 +5,12 @@ Changelog
 Unreleased
 ----------
 
+* Add ``RichCommand.err_console``, a Rich ``Console`` that writes to the command’s ``stderr``.
+  ``RichCommand`` now creates both consoles lazily, on first access.
+  ``make_rich_console()`` is called for each, with ``stderr=True`` for ``err_console``.
+
+  If your ``RichCommand`` subclasses already set an ``err_console`` attribute in ``__init__()``, rename it, as ``execute()`` will reset it.
+
 * Drop Python 3.10 support.
 
 * Support Python 3.15.
