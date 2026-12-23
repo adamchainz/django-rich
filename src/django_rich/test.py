@@ -3,8 +3,8 @@ from __future__ import annotations
 import io
 import sys
 import unittest
-from collections.abc import Iterable
-from types import TracebackType
+from collections.abc import Iterable, Sequence
+from types import ModuleType, TracebackType
 from typing import Any, TypeAlias, cast
 from unittest.case import (  # type: ignore [attr-defined]
     TestCase,
@@ -34,6 +34,9 @@ YELLOW = Style(color="yellow")
 
 class RichTextTestResult(unittest.TextTestResult):
     _newline: bool
+    traceback_show_locals: bool = True
+    traceback_max_frames: int = 100
+    traceback_suppress: Sequence[str | ModuleType] = (unittest, testcases)
 
     def __init__(
         self,
@@ -147,6 +150,25 @@ class RichTextTestResult(unittest.TextTestResult):
                     self.console.print("E", style=RED, end="")
         TestResult.addSubTest(self, test, subtest, err)
 
+    def make_traceback(
+        self,
+        exctype: type[BaseException],
+        value: BaseException,
+        tb: TracebackType | None,
+    ) -> Traceback:
+        extract = Traceback.extract(
+            exctype,
+            value,
+            tb,
+            show_locals=self.traceback_show_locals,
+        )
+        return Traceback(
+            extract,
+            suppress=self.traceback_suppress,
+            width=self.console.width,
+            max_frames=self.traceback_max_frames,
+        )
+
     def _exc_info_to_string(self, err: _SysExcInfoType, test: TestCase) -> str:
         """Converts a sys.exc_info()-style tuple of values into a string."""
         exctype, value, tb = err
@@ -157,15 +179,8 @@ class RichTextTestResult(unittest.TextTestResult):
         msgLines = []
         if exctype is not None:  # pragma: no branch  # can't work when this isn't true
             assert value is not None
-            extract = Traceback.extract(exctype, value, tb, show_locals=True)
             with self.console.capture() as capture:
-                self.console.print(
-                    Traceback(
-                        extract,
-                        suppress=[unittest, testcases],
-                        width=self.console.width,
-                    )
-                )
+                self.console.print(self.make_traceback(exctype, value, tb))
             msgLines.append(capture.get())
 
         if self.buffer:

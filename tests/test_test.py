@@ -892,3 +892,44 @@ class TestRunnerTests(SimpleTestCase):
             "test_tearDownError_skip ",
             "(tests.test_test.TearDownErrorTests.test_tearDownError_skip) ... ERROR",
         ]
+
+
+class TracebackConfigTests(SimpleTestCase):
+    def _make_result(self, cls=None):
+        import io
+
+        from django_rich.test import RichTextTestResult
+
+        stream = unittest.runner._WritelnDecorator(io.StringIO())
+        return (cls or RichTextTestResult)(stream, descriptions=True, verbosity=1)
+
+    def _capture_err(self):
+        try:
+            secret_local = "hunter2-" + "secret-value"
+            raise ValueError(f"boom {len(secret_local)}")
+        except ValueError:
+            return sys.exc_info()
+
+    def test_defaults(self):
+        from django_rich.test import RichTextTestResult
+
+        result = self._make_result()
+        assert result.traceback_show_locals is True
+        assert result.traceback_max_frames == 100
+        output = result._exc_info_to_string(self._capture_err(), self)
+        assert "hunter2-secret-value" in output
+        assert isinstance(RichTextTestResult.traceback_suppress, tuple)
+
+    def test_custom_show_locals_false_and_max_frames(self):
+        from django_rich.test import RichTextTestResult
+
+        class CustomResult(RichTextTestResult):
+            traceback_show_locals = False
+            traceback_max_frames = 20
+
+        result = self._make_result(CustomResult)
+        exctype, value, tb = self._capture_err()
+        traceback = result.make_traceback(exctype, value, tb)
+        assert traceback.max_frames == 20
+        output = result._exc_info_to_string((exctype, value, tb), self)
+        assert "hunter2-secret-value" not in output
