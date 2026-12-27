@@ -5,6 +5,10 @@ Changelog
 Unreleased
 ----------
 
+* Highlight the paths of frames within the project in test runner tracebacks.
+
+  `Issue #240 <https://github.com/adamchainz/django-rich/issues/240>`__.
+
 * Drop Python 3.10 support.
 
 * Support Python 3.15.

@@ -56,6 +56,10 @@ class ExampleTests(TestCase):
     def test_failure(self):
         self.assertEqual(1, 2)
 
+    def test_error_in_django(self):
+        with connection.cursor() as cursor:
+            cursor.execute("nonsense")
+
     def test_failure_django_assertion(self):
         self.assertURLEqual("/url/", "/test/")
 
@@ -169,6 +173,7 @@ class TestRunnerTests(SimpleTestCase):
         *args: str,
         input: str | None = None,
         width: int = 80,
+        env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         # Use an empty home directory so a developer’s ~/.pdbrc doesn’t affect
         # pdb output.
@@ -192,8 +197,35 @@ class TestRunnerTests(SimpleTestCase):
                     # Ensure rich uses colouring and consistent width
                     "TERM": "",
                     "COLUMNS": str(width),
+                    **(env or {}),
                 },
             )
+
+    def test_project_paths_highlighted(self):
+        result = self.run_test(
+            f"{__name__}.ExampleTests.test_error_in_django",
+            width=300,
+            env={"FORCE_COLOR": "1", "COLORTERM": "truecolor", "NO_COLOR": ""},
+        )
+        assert result.returncode == 1
+        # Bold and Django green, without dimming.
+        highlight = "\x1b[1;38;2;32;170;118m"
+        path_lines = [
+            line
+            for line in result.stderr.splitlines()
+            if re.search(r"\.py.*:.* in ", line)
+        ]
+        project_lines = [line for line in path_lines if "test_test.py" in line]
+        django_lines = [line for line in path_lines if "django/db/backends/" in line]
+        assert len(project_lines) == 1
+        # Rich renders the directory and file name separately.
+        directory, name = os.path.split(__file__)
+        assert (
+            f"{highlight}{directory}{os.sep}\x1b[0m{highlight}{name}\x1b[0m"
+            in project_lines[0]
+        )
+        assert django_lines
+        assert all(highlight not in line for line in django_lines)
 
     def test_does_not_exist(self):
         result = self.run_test("does_not_exist")

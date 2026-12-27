@@ -173,6 +173,8 @@ The test runner provides the following features:
 * Failures and errors use Rich’s `traceback rendering <https://rich.readthedocs.io/en/stable/traceback.html>`__.
   This displays the source code and local values per frame.
   Each frame also shows the filename and line number, and on many terminals you can click the link to jump to the file at that position.
+  Paths within your project are highlighted, to distinguish them from those in the standard library and installed packages.
+  Your project is taken to be the current working directory, excluding any ``site-packages`` or ``dist-packages`` directories.
 
 * Output is also colourized when using the ``--debug-sql`` and ``--pdb`` flags.
 

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import io
+import os
 import sys
 import unittest
 from collections.abc import Iterable
+from pathlib import Path
 from types import TracebackType
-from typing import Any, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, Self, TypeAlias, cast
 from unittest.case import (  # type: ignore [attr-defined]
     TestCase,
     _SubTest,
@@ -16,11 +18,13 @@ from unittest.runner import _WritelnDecorator
 from django.test import testcases
 from django.test.runner import DebugSQLTextTestResult, DiscoverRunner, PDBDebugResult
 from rich.color import Color
-from rich.console import Console
+from rich.console import Console, Group
 from rich.rule import Rule
 from rich.style import Style
 from rich.table import Table
-from rich.traceback import Traceback
+from rich.text import Text
+from rich.traceback import Stack
+from rich.traceback import Traceback as RichTraceback
 
 _SysExcInfoType: TypeAlias = (
     tuple[type[BaseException], BaseException, TracebackType] | tuple[None, None, None]
@@ -30,6 +34,41 @@ DJANGO_GREEN = Style(color=Color.from_rgb(32, 170, 118))
 DJANGO_GREEN_RULE = Rule(style=DJANGO_GREEN)
 RED = Style(color="red")
 YELLOW = Style(color="yellow")
+# Override Rich’s default dimming of directory names.
+PROJECT_PATH_STYLE = DJANGO_GREEN + Style(bold=True, dim=False)
+
+# Captured at import time, in case tests change the working directory. The
+# trailing separator prevents matching sibling directories.
+PROJECT_ROOT = os.path.join(os.getcwd(), "")
+
+
+def is_project_path(filename: str) -> bool:
+    # Virtual environments are often within the project directory.
+    return filename.startswith(PROJECT_ROOT) and not (
+        {"site-packages", "dist-packages"} & set(Path(filename).parts)
+    )
+
+
+class Traceback(RichTraceback):
+    """
+    Extend Rich’s Traceback to highlight the paths of frames in the project.
+    """
+
+    if TYPE_CHECKING:
+        # Rich’s type hint always returns the base class.
+        @classmethod
+        def from_exception(cls, *args: Any, **kwargs: Any) -> Self: ...
+
+    # Rich has no public API for styling paths, so restyle its rendered output.
+    def _render_stack(self, stack: Stack) -> Group:
+        group = super()._render_stack(stack)
+        filenames = {f.filename for f in stack.frames if is_project_path(f.filename)}
+        for renderable in group.renderables:
+            if isinstance(renderable, Text):
+                for filename in filenames:
+                    if renderable.plain.startswith(f"{filename}:"):
+                        renderable.stylize(PROJECT_PATH_STYLE, 0, len(filename))
+        return group
 
 
 class RichTextTestResult(unittest.TextTestResult):
