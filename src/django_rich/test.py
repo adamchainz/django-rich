@@ -3,8 +3,8 @@ from __future__ import annotations
 import io
 import sys
 import unittest
-from collections.abc import Iterable, Sequence
-from types import ModuleType, TracebackType
+from collections.abc import Iterable
+from types import TracebackType
 from typing import Any, TypeAlias, cast
 from unittest.case import (  # type: ignore [attr-defined]
     TestCase,
@@ -34,9 +34,6 @@ YELLOW = Style(color="yellow")
 
 class RichTextTestResult(unittest.TextTestResult):
     _newline: bool
-    traceback_show_locals: bool = True
-    traceback_max_frames: int = 100
-    traceback_suppress: Sequence[str | ModuleType] = (unittest, testcases)
 
     def __init__(
         self,
@@ -155,19 +152,9 @@ class RichTextTestResult(unittest.TextTestResult):
         exctype: type[BaseException],
         value: BaseException,
         tb: TracebackType | None,
+        **kwargs: Any,
     ) -> Traceback:
-        extract = Traceback.extract(
-            exctype,
-            value,
-            tb,
-            show_locals=self.traceback_show_locals,
-        )
-        return Traceback(
-            extract,
-            suppress=self.traceback_suppress,
-            width=self.console.width,
-            max_frames=self.traceback_max_frames,
-        )
+        return Traceback.from_exception(exctype, value, tb, **kwargs)
 
     def _exc_info_to_string(self, err: _SysExcInfoType, test: TestCase) -> str:
         """Converts a sys.exc_info()-style tuple of values into a string."""
@@ -179,8 +166,16 @@ class RichTextTestResult(unittest.TextTestResult):
         msgLines = []
         if exctype is not None:  # pragma: no branch  # can't work when this isn't true
             assert value is not None
+            traceback = self.make_traceback(
+                exctype,
+                value,
+                tb,
+                width=self.console.width,
+                show_locals=True,
+                suppress=[unittest, testcases],
+            )
             with self.console.capture() as capture:
-                self.console.print(self.make_traceback(exctype, value, tb))
+                self.console.print(traceback)
             msgLines.append(capture.get())
 
         if self.buffer:

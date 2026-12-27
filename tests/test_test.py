@@ -17,6 +17,30 @@ from django.db import connection
 from django.test import SimpleTestCase, TestCase
 from django.test.runner import DiscoverRunner
 
+from django_rich.test import RichRunner, RichTextTestResult
+
+
+class RecursionExample(Exception):
+    pass
+
+
+def recurse(depth: int) -> None:
+    if depth == 0:
+        raise RecursionExample("bottom")
+    recurse(depth - 1)
+
+
+class CustomTracebackResult(RichTextTestResult):
+    def make_traceback(self, *args, **kwargs):
+        kwargs["show_locals"] = False
+        kwargs["max_frames"] = 4
+        return super().make_traceback(*args, **kwargs)
+
+
+class CustomTracebackRunner(RichRunner):
+    def get_resultclass(self):
+        return super().get_resultclass() or CustomTracebackResult
+
 
 @pytest.mark.skip(reason="Run below via Django unittest subprocess.")
 class ExampleTests(TestCase):
@@ -25,6 +49,9 @@ class ExampleTests(TestCase):
 
     def test_error(self):
         raise ValueError("Woops")
+
+    def test_error_recursion(self):
+        recurse(10)
 
     def test_failure(self):
         self.assertEqual(1, 2)
@@ -893,43 +920,21 @@ class TestRunnerTests(SimpleTestCase):
             "(tests.test_test.TearDownErrorTests.test_tearDownError_skip) ... ERROR",
         ]
 
+    def test_make_traceback_default(self):
+        result = self.run_test(f"{__name__}.ExampleTests.test_error_recursion")
+        assert result.returncode == 1
+        assert "─ locals ─" in result.stderr
+        assert "frames hidden" not in result.stderr
+        assert "RecursionExample: bottom" in result.stderr
 
-class TracebackConfigTests(SimpleTestCase):
-    def _make_result(self, cls=None):
-        import io
-
-        from django_rich.test import RichTextTestResult
-
-        stream = unittest.runner._WritelnDecorator(io.StringIO())
-        return (cls or RichTextTestResult)(stream, descriptions=True, verbosity=1)
-
-    def _capture_err(self):
-        try:
-            secret_local = "hunter2-" + "secret-value"
-            raise ValueError(f"boom {len(secret_local)}")
-        except ValueError:
-            return sys.exc_info()
-
-    def test_defaults(self):
-        from django_rich.test import RichTextTestResult
-
-        result = self._make_result()
-        assert result.traceback_show_locals is True
-        assert result.traceback_max_frames == 100
-        output = result._exc_info_to_string(self._capture_err(), self)
-        assert "hunter2-secret-value" in output
-        assert isinstance(RichTextTestResult.traceback_suppress, tuple)
-
-    def test_custom_show_locals_false_and_max_frames(self):
-        from django_rich.test import RichTextTestResult
-
-        class CustomResult(RichTextTestResult):
-            traceback_show_locals = False
-            traceback_max_frames = 20
-
-        result = self._make_result(CustomResult)
-        exctype, value, tb = self._capture_err()
-        traceback = result.make_traceback(exctype, value, tb)
-        assert traceback.max_frames == 20
-        output = result._exc_info_to_string((exctype, value, tb), self)
-        assert "hunter2-secret-value" not in output
+    def test_make_traceback_custom(self):
+        result = self.run_test(
+            "--testrunner",
+            f"{__name__}.CustomTracebackRunner",
+            f"{__name__}.ExampleTests.test_error_recursion",
+        )
+        assert result.returncode == 1
+        assert "─ locals ─" not in result.stderr
+        # 1 test method frame + 11 recurse() frames - 4 shown
+        assert "... 8 frames hidden ..." in result.stderr
+        assert "RecursionExample: bottom" in result.stderr

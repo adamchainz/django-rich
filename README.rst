@@ -178,6 +178,37 @@ The test runner provides the following features:
 
 * All other flags from Django's DiscoverRunner continue to work in the normal way.
 
+Customizing tracebacks
+~~~~~~~~~~~~~~~~~~~~~~
+
+You can customize traceback rendering by overriding the ``make_traceback()`` method of the test result class, ``RichTextTestResult``.
+This takes the exception type, value, and traceback, plus some keyword arguments, and passes them to Rich’s |Traceback.from_exception()|__.
+For example, to hide local variables and show at most 10 frames:
+
+.. |Traceback.from_exception()| replace:: ``Traceback.from_exception()``
+__ https://rich.readthedocs.io/en/stable/reference/traceback.html#rich.traceback.Traceback.from_exception
+
+.. code-block:: python
+
+    from django_rich.test import RichRunner, RichTextTestResult
+
+
+    class ProjectTestResult(RichTextTestResult):
+        def make_traceback(self, *args, **kwargs):
+            kwargs["show_locals"] = False
+            kwargs["max_frames"] = 10
+            return super().make_traceback(*args, **kwargs)
+
+
+    class ProjectTestRunner(RichRunner):
+        def get_resultclass(self):
+            return super().get_resultclass() or ProjectTestResult
+
+Then point your ``TEST_RUNNER`` setting to ``ProjectTestRunner``.
+
+The ``--debug-sql`` and ``--pdb`` flags use separate result classes, ``RichDebugSQLTextTestResult`` and ``RichPDBDebugResult``, so the above example does not affect them.
+To customize their tracebacks too, override ``make_traceback()`` in subclasses of those classes, and return them from ``get_resultclass()`` when ``self.debug_sql`` or ``self.pdb`` is set.
+
 Output Width on CI
 ~~~~~~~~~~~~~~~~~~
 

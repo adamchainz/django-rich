@@ -19,6 +19,10 @@ Unreleased
 
 * Drop Python 3.9 support.
 
+* Add ``RichTextTestResult.make_traceback()``, which can be overridden to customize the test runner’s traceback rendering.
+
+  Thanks to Jeremi in `PR #318 <https://github.com/adamchainz/django-rich/pull/318>`__.
+
 2.2.0 (2025-09-18)
 ------------------
 
